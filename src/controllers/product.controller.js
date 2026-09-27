@@ -4,6 +4,25 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { uploadBufferToCloudinary } from "../utils/cloudinary.js";
 
+// Whitelisted categories
+const ALLOWED_CATEGORIES = [
+  "bath-aroma",
+  "ancient-wellness",
+  "diabetic-essentials",
+  "dietary-wellness",
+];
+
+// Helper: Normalize category string (handles "Bath & Aroma" -> "bath-aroma")
+const normalizeCategory = (cat) => {
+  if (!cat) return "";
+  return cat
+    .toString()
+    .trim()
+    .toLowerCase()
+    .replace(/\s*&\s*/g, "-")
+    .replace(/\s+/g, "-");
+};
+
 // Helper: Safely parse JSON strings sent via multipart/form-data
 const safeJsonParse = (value, fallback) => {
   if (!value) return fallback;
@@ -34,14 +53,14 @@ export const getAllProducts = asyncHandler(async (req, res) => {
 
   // Category filter
   if (category && category !== "all") {
-    query.category = category.toLowerCase();
+    query.category = normalizeCategory(category);
   }
 
   // Text search on name, tagline, and benefits
   if (search) {
     query.$or = [
-      { name: { $regex: search, $options: "i" } },
-      { tagline: { $regex: search, $options: "i" } },
+      { name: { $regex: search,$options: "i" } },
+      { tagline: { $regex: search,$options: "i" } },
       { benefits: { $in: [new RegExp(search, "i")] } },
     ];
   }
@@ -163,6 +182,14 @@ export const createProduct = asyncHandler(async (req, res) => {
     throw new ApiError(400, "All required product and origin fields must be provided");
   }
 
+  const normalizedCat = normalizeCategory(category);
+  if (!ALLOWED_CATEGORIES.includes(normalizedCat)) {
+    throw new ApiError(
+      400,
+      `Invalid category "${category}". Allowed categories: ${ALLOWED_CATEGORIES.join(", ")}`
+    );
+  }
+
   const existingProduct = await Product.findOne({ slug: slug.toLowerCase() });
   if (existingProduct) {
     throw new ApiError(409, "A product with this slug already exists");
@@ -181,7 +208,6 @@ export const createProduct = asyncHandler(async (req, res) => {
       }
     }
   } else if (req.body.images) {
-    // Support pre-uploaded array of URLs
     const bodyImages = Array.isArray(req.body.images)
       ? req.body.images
       : [req.body.images];
@@ -209,7 +235,7 @@ export const createProduct = asyncHandler(async (req, res) => {
     slug: slug.toLowerCase(),
     tagline,
     description,
-    category: category.toLowerCase(),
+    category: normalizedCat,
     price: Number(price),
     compareAtPrice: compareAtPrice ? Number(compareAtPrice) : null,
     weightGrams: Number(weightGrams),
@@ -235,7 +261,7 @@ export const createProduct = asyncHandler(async (req, res) => {
     .json(new ApiResponse(201, product, "Product created successfully"));
 });
 
-// @desc    Update product details and upload extra images
+// @desc    Update product details (full control: identity, origin, ritual, nutrition, images)
 // @route   PATCH /api/v1/products/:id
 // @access  Private/Admin
 export const updateProduct = asyncHandler(async (req, res) => {
@@ -246,23 +272,100 @@ export const updateProduct = asyncHandler(async (req, res) => {
     throw new ApiError(404, "Product not found");
   }
 
-  const updateData = { ...req.body };
+  const {
+    name,
+    slug,
+    tagline,
+    description,
+    category,
+    price,
+    compareAtPrice,
+    weightGrams,
+    stockQuantity,
+    sku,
+    isAvailable,
+    farmCluster,
+    harvestPeriod,
+    labReportRef,
+    shelfLife,
+    ritualTiming,
+    ritualInstruction,
+    benefits,
+    nutritionalFacts,
+    isFeatured,
+    isBestSeller,
+    replaceImages,
+  } = req.body;
 
-  // Parse nested form fields if present
-  if (req.body.farmCluster) {
-    updateData.farmCluster = safeJsonParse(req.body.farmCluster, req.body.farmCluster);
-  }
-  if (req.body.benefits) {
-    updateData.benefits = safeJsonParse(req.body.benefits, req.body.benefits);
-  }
-  if (req.body.nutritionalFacts) {
-    updateData.nutritionalFacts = safeJsonParse(
-      req.body.nutritionalFacts,
-      req.body.nutritionalFacts
-    );
+  const updateData = {};
+
+  // 1. Text & Identity fields
+  if (name !== undefined) updateData.name = name.trim();
+  if (tagline !== undefined) updateData.tagline = tagline.trim();
+  if (description !== undefined) updateData.description = description;
+  if (sku !== undefined) updateData.sku = sku.trim();
+  if (shelfLife !== undefined) updateData.shelfLife = shelfLife.trim();
+  if (harvestPeriod !== undefined) updateData.harvestPeriod = harvestPeriod.trim();
+  if (labReportRef !== undefined) updateData.labReportRef = labReportRef.trim();
+  if (ritualTiming !== undefined) updateData.ritualTiming = ritualTiming;
+  if (ritualInstruction !== undefined) updateData.ritualInstruction = ritualInstruction;
+
+  // 2. Slug update with collision prevention
+  if (slug !== undefined) {
+    const cleanSlug = slug.trim().toLowerCase();
+    if (cleanSlug !== product.slug) {
+      const slugExists = await Product.findOne({ slug: cleanSlug, _id: { $ne: id } });
+      if (slugExists) {
+        throw new ApiError(409, "Another product with this slug already exists");
+      }
+      updateData.slug = cleanSlug;
+    }
   }
 
-  // Handle new image additions
+  // 3. Category validation
+  if (category !== undefined) {
+    const normalizedCat = normalizeCategory(category);
+    if (!ALLOWED_CATEGORIES.includes(normalizedCat)) {
+      throw new ApiError(
+        400,
+        `Invalid category "${category}". Allowed categories: ${ALLOWED_CATEGORIES.join(", ")}`
+      );
+    }
+    updateData.category = normalizedCat;
+  }
+
+  // 4. Numeric fields
+  if (price !== undefined) updateData.price = Number(price);
+  if (compareAtPrice !== undefined) {
+    updateData.compareAtPrice =
+      compareAtPrice === "" || compareAtPrice === null ? null : Number(compareAtPrice);
+  }
+  if (weightGrams !== undefined) updateData.weightGrams = Number(weightGrams);
+  if (stockQuantity !== undefined) updateData.stockQuantity = Number(stockQuantity);
+
+  // 5. Booleans (handles string and boolean primitives from form-data)
+  if (isAvailable !== undefined) {
+    updateData.isAvailable = isAvailable === "true" || isAvailable === true;
+  }
+  if (isFeatured !== undefined) {
+    updateData.isFeatured = isFeatured === "true" || isFeatured === true;
+  }
+  if (isBestSeller !== undefined) {
+    updateData.isBestSeller = isBestSeller === "true" || isBestSeller === true;
+  }
+
+  // 6. Structured Objects & Arrays
+  if (farmCluster !== undefined) {
+    updateData.farmCluster = safeJsonParse(farmCluster, farmCluster);
+  }
+  if (benefits !== undefined) {
+    updateData.benefits = safeJsonParse(benefits, []);
+  }
+  if (nutritionalFacts !== undefined) {
+    updateData.nutritionalFacts = safeJsonParse(nutritionalFacts, nutritionalFacts);
+  }
+
+  // 7. Images Handling: Append vs Total Replacement
   if (req.files?.images && req.files.images.length > 0) {
     const newImageUrls = [];
     for (const file of req.files.images) {
@@ -274,11 +377,22 @@ export const updateProduct = asyncHandler(async (req, res) => {
         newImageUrls.push(uploadResult.secure_url);
       }
     }
-    updateData.images = [...(product.images || []), ...newImageUrls];
+
+    if (replaceImages === "true" || replaceImages === true) {
+      updateData.images = newImageUrls;
+    } else {
+      updateData.images = [...(product.images || []), ...newImageUrls];
+    }
     updateData.thumbnail = updateData.images[0];
+  } else if (req.body.images !== undefined) {
+    const passedImages = Array.isArray(req.body.images) ? req.body.images : [req.body.images];
+    if (passedImages.length > 0) {
+      updateData.images = passedImages;
+      updateData.thumbnail = passedImages[0];
+    }
   }
 
-  // Handle updated lab report file
+  // 8. Lab Report PDF upload
   if (req.files?.labReport && req.files.labReport.length > 0) {
     const labUploadResult = await uploadBufferToCloudinary(
       req.files.labReport[0].buffer,

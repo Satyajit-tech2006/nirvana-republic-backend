@@ -59,7 +59,12 @@ const productSchema = new Schema(
       type: String,
       required: [true, "Category is required"],
       enum: {
-        values: ["powders", "seeds", "superfoods", "pantry"],
+        values: [
+          "bath-aroma",
+          "ancient-wellness",
+          "diabetic-essentials",
+          "dietary-wellness",
+        ],
         message: "{VALUE} is not a supported category",
       },
       index: true,
