@@ -90,7 +90,7 @@ const productSchema = new Schema(
     },
     sku: {
       type: String,
-      unique: true,
+      sparse: true,
       trim: true,
     },
     isAvailable: {
@@ -98,53 +98,7 @@ const productSchema = new Schema(
       default: true,
     },
 
-    // Single-Origin & Traceability Details
-    farmCluster: {
-      name: {
-        type: String,
-        required: [true, "Farm cluster name is required"],
-        trim: true,
-      },
-      region: {
-        type: String,
-        required: [true, "Farm region/state is required"],
-        trim: true,
-      },
-      state: {
-        type: String,
-        required: [true, "State is required"],
-        trim: true,
-      },
-    },
-    harvestPeriod: {
-      type: String,
-      required: [true, "Harvest month/period is required"],
-      trim: true,
-    },
-    labReportRef: {
-      type: String,
-      required: [true, "Lab certificate reference is required"],
-      trim: true,
-    },
-    labReportUrl: {
-      type: String, // Cloudinary PDF URL
-      default: "",
-    },
-    shelfLife: {
-      type: String,
-      default: "12 months from packing",
-    },
-
-    // Ritual & Consumption Profile
-    ritualTiming: {
-      type: String,
-      enum: ["Morning", "Afternoon", "Night", "Anytime"],
-      default: "Morning",
-    },
-    ritualInstruction: {
-      type: String,
-      required: [true, "Two-minute ritual instruction is required"],
-    },
+    // Key Nutritional Merits / Benefits
     benefits: [
       {
         type: String,
@@ -163,6 +117,10 @@ const productSchema = new Schema(
     },
     thumbnail: {
       type: String,
+      default: "",
+    },
+    labReportUrl: {
+      type: String, // Cloudinary PDF URL
       default: "",
     },
 
@@ -193,10 +151,13 @@ const productSchema = new Schema(
   }
 );
 
-// Auto-populate thumbnail from images array if not set
+// Auto-populate thumbnail from images array if not set; auto-generate SKU if omitted
 productSchema.pre("save", function (next) {
   if (!this.thumbnail && this.images && this.images.length > 0) {
     this.thumbnail = this.images[0];
+  }
+  if (!this.sku && this.slug && this.weightGrams) {
+    this.sku = `NR-${this.slug.toUpperCase()}-${this.weightGrams}G`;
   }
   next();
 });

@@ -148,13 +148,6 @@ export const createProduct = asyncHandler(async (req, res) => {
     compareAtPrice,
     weightGrams,
     stockQuantity,
-    sku,
-    farmCluster,
-    harvestPeriod,
-    labReportRef,
-    shelfLife,
-    ritualTiming,
-    ritualInstruction,
     benefits,
     nutritionalFacts,
     isFeatured,
@@ -162,7 +155,6 @@ export const createProduct = asyncHandler(async (req, res) => {
   } = req.body;
 
   // Parse structured objects passed via multipart/form-data
-  const parsedFarmCluster = safeJsonParse(farmCluster, farmCluster);
   const parsedBenefits = safeJsonParse(benefits, []);
   const parsedNutritionalFacts = safeJsonParse(nutritionalFacts, nutritionalFacts);
 
@@ -173,13 +165,9 @@ export const createProduct = asyncHandler(async (req, res) => {
     !description ||
     !category ||
     !price ||
-    !weightGrams ||
-    !parsedFarmCluster?.name ||
-    !harvestPeriod ||
-    !labReportRef ||
-    !ritualInstruction
+    !weightGrams
   ) {
-    throw new ApiError(400, "All required product and origin fields must be provided");
+    throw new ApiError(400, "All required product identity and pricing fields must be provided");
   }
 
   const normalizedCat = normalizeCategory(category);
@@ -240,18 +228,11 @@ export const createProduct = asyncHandler(async (req, res) => {
     compareAtPrice: compareAtPrice ? Number(compareAtPrice) : null,
     weightGrams: Number(weightGrams),
     stockQuantity: stockQuantity ? Number(stockQuantity) : 100,
-    sku: sku || `NR-${slug.toUpperCase()}-${weightGrams}G`,
-    farmCluster: parsedFarmCluster,
-    harvestPeriod,
-    labReportRef,
-    labReportUrl,
-    shelfLife: shelfLife || "12 months from packing",
-    ritualTiming: ritualTiming || "Morning",
-    ritualInstruction,
     benefits: parsedBenefits,
     nutritionalFacts: parsedNutritionalFacts,
     images: uploadedImageUrls,
     thumbnail: uploadedImageUrls[0],
+    labReportUrl,
     isFeatured: isFeatured === "true" || isFeatured === true,
     isBestSeller: isBestSeller === "true" || isBestSeller === true,
   });
@@ -261,7 +242,7 @@ export const createProduct = asyncHandler(async (req, res) => {
     .json(new ApiResponse(201, product, "Product created successfully"));
 });
 
-// @desc    Update product details (full control: identity, origin, ritual, nutrition, images)
+// @desc    Update product details
 // @route   PATCH /api/v1/products/:id
 // @access  Private/Admin
 export const updateProduct = asyncHandler(async (req, res) => {
@@ -282,14 +263,7 @@ export const updateProduct = asyncHandler(async (req, res) => {
     compareAtPrice,
     weightGrams,
     stockQuantity,
-    sku,
     isAvailable,
-    farmCluster,
-    harvestPeriod,
-    labReportRef,
-    shelfLife,
-    ritualTiming,
-    ritualInstruction,
     benefits,
     nutritionalFacts,
     isFeatured,
@@ -303,12 +277,6 @@ export const updateProduct = asyncHandler(async (req, res) => {
   if (name !== undefined) updateData.name = name.trim();
   if (tagline !== undefined) updateData.tagline = tagline.trim();
   if (description !== undefined) updateData.description = description;
-  if (sku !== undefined) updateData.sku = sku.trim();
-  if (shelfLife !== undefined) updateData.shelfLife = shelfLife.trim();
-  if (harvestPeriod !== undefined) updateData.harvestPeriod = harvestPeriod.trim();
-  if (labReportRef !== undefined) updateData.labReportRef = labReportRef.trim();
-  if (ritualTiming !== undefined) updateData.ritualTiming = ritualTiming;
-  if (ritualInstruction !== undefined) updateData.ritualInstruction = ritualInstruction;
 
   // 2. Slug update with collision prevention
   if (slug !== undefined) {
@@ -343,7 +311,7 @@ export const updateProduct = asyncHandler(async (req, res) => {
   if (weightGrams !== undefined) updateData.weightGrams = Number(weightGrams);
   if (stockQuantity !== undefined) updateData.stockQuantity = Number(stockQuantity);
 
-  // 5. Booleans (handles string and boolean primitives from form-data)
+  // 5. Booleans
   if (isAvailable !== undefined) {
     updateData.isAvailable = isAvailable === "true" || isAvailable === true;
   }
@@ -355,9 +323,6 @@ export const updateProduct = asyncHandler(async (req, res) => {
   }
 
   // 6. Structured Objects & Arrays
-  if (farmCluster !== undefined) {
-    updateData.farmCluster = safeJsonParse(farmCluster, farmCluster);
-  }
   if (benefits !== undefined) {
     updateData.benefits = safeJsonParse(benefits, []);
   }
