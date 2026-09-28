@@ -11,7 +11,7 @@ import productRouter from "./routes/product.route.js";
 import orderRouter from "./routes/order.route.js";
 import reviewRouter from "./routes/review.route.js";
 import journalRouter from "./routes/journal.route.js";
-
+import siteContentRouter from "./routes/siteContent.routes.js";
 const app = express();
 
 // Trust reverse proxy for Vercel edge deployment
@@ -117,7 +117,7 @@ app.use("/api/v1/products", productRouter);
 app.use("/api/v1/orders", orderRouter);
 app.use("/api/v1/reviews", reviewRouter);
 app.use("/api/v1/journal", journalRouter);
-
+app.use("/api/v1/content", siteContentRouter);
 // Global Error Handler
 app.use((err, req, res, next) => {
   const statusCode = err.statusCode || 500;
