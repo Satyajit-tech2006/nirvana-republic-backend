@@ -1,32 +1,28 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import {
   createOrder,
-  verifyPayment,
+  verifyOrderPayment,
   getMyOrders,
   getOrderById,
-  getAllOrdersAdmin,
-  updateOrderStatus,
 } from "../controllers/order.controller.js";
-import { verifyJWT, requirePermission } from "../middlewares/auth.middleware.js";
+import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
-// All order operations require authentication
+const paymentLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 25, // max 25 checkout/verify attempts per IP per 15 min
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: "Too many payment attempts. Try again later." },
+});
+
 router.use(verifyJWT);
 
-// Customer Routes
-router.route("/").post(createOrder);
-router.route("/my-orders").get(getMyOrders);
-router.route("/:orderId").get(getOrderById);
-router.route("/:orderId/verify-payment").post(verifyPayment);
-
-// Admin Fulfillment Routes Protected by MANAGE_ORDERS Capability
-router
-  .route("/admin/all")
-  .get(requirePermission("MANAGE_ORDERS"), getAllOrdersAdmin);
-
-router
-  .route("/:orderId/status")
-  .patch(requirePermission("MANAGE_ORDERS"), updateOrderStatus);
+router.post("/", paymentLimiter, createOrder);
+router.get("/my-orders", getMyOrders);
+router.get("/:orderId", getOrderById);
+router.post("/:orderId/verify-payment", paymentLimiter, verifyOrderPayment);
 
 export default router;
